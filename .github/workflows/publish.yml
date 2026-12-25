@@ -1,0 +1,152 @@
+name: Publish Pages & Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publish-rainfall-analysis-map
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch verified binaries
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, urllib.request
+          items = [
+            ("index.html", "https://workbuddy-space-static.codebuddy.work/image/qdzFNEPWCEeFAlqC7m5d4g.svg", "3b144275856067c2badade394480091ac7022842919ccdca1df197a74273dc44"),
+            ("docs/降雨量交互分析与分布图工具操作说明书.docx", "https://workbuddy-space-static.codebuddy.work/image/YnUnYQgpM22xblrbn6k9xy.svg", "7ca632607c44fe87e7d944958d4ab23b5f1b85f7a6f2d6be52c3609a70031260"),
+            ("assets/wechat-qrcode.png", "https://workbuddy-space-static.codebuddy.work/image/kE5FPnuWRb5uO7bNY0AZaS.png", "8840262650576de864fe660b00338ae30129b2b5cab7aa5702f09ca74268fcb0"),
+            ("示例输出/01_珠海市降雨分布图.webp", "https://workbuddy-space-static.codebuddy.work/image/dGu2TiXGXeKaUez03CxBw2.webp", "d90cbcfa0abf1912ca8338a862afdb4d308e61245c8e4a68a6fd45e98d873b29"),
+            ("示例输出/02_图例联动对比.webp", "https://workbuddy-space-static.codebuddy.work/image/NozDoaoKfXW76sgi0bC65T.webp", "bae528b4e9a650c865427fdc81a4d65533ffa994ac2811f129276a31c875003c"),
+            ("示例输出/03_单地历史降雨查询.webp", "https://workbuddy-space-static.codebuddy.work/image/DwosWetEgAbBMIRvxFW4on.webp", "f9c370a71f9a7c3fc254bec1fd81dda3087e96b0bd53d21553a5e06110bac33a"),
+            ("示例输出/04_DXF导入与中央经线.webp", "https://workbuddy-space-static.codebuddy.work/image/Dm6AViu28v2hDfygyWmA9G.webp", "8e83f07c0d8e716984564d6a9eec72ccb153c92e4aee1560c797c81b1eed3a0a"),
+          ]
+          for target, url, want in items:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            data = urllib.request.urlopen(req, timeout=60).read()
+            got = hashlib.sha256(data).hexdigest()
+            if got != want:
+              raise SystemExit(f"sha256 mismatch for {target}: {got} != {want}")
+            os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+            with open(target, "wb") as f:
+              f.write(data)
+            print("verified", target, len(data))
+          PY
+
+      - name: Verify assets
+        run: |
+          set -euo pipefail
+          ls -lh index.html README.md assets/wechat-qrcode.png 示例输出/*.webp docs/*.docx
+          test "$(wc -c < index.html)" -gt 160000
+          grep -q "山边拾记" index.html
+          grep -q "降雨量交互分析与分布图工具" index.html
+          grep -q "omFetchJson" index.html
+          grep -q "bulgeArcPts" index.html
+          grep -q "fetchPowerNormals" index.html
+          grep -q "GS(2024)0650" index.html
+
+      - name: Package release zip
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          python3 - <<'PY'
+          import glob, zipfile
+          with zipfile.ZipFile('dist/rainfall-analysis-map-v2026.12.25.zip', 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+              z.write('index.html', '降雨量交互分析与分布图工具.html')
+              z.write('README.md', 'README.md')
+              z.write('assets/wechat-qrcode.png', '山边拾记公众号二维码.png')
+              for p in sorted(glob.glob('docs/*.docx')):
+                  z.write(p, p)
+              for p in sorted(glob.glob('示例输出/*.webp')):
+                  z.write(p, p)
+          PY
+          ls -lh dist
+
+      - name: Commit generated assets
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "chore: materialize binary assets and release zip [skip ci]"
+            git push
+          fi
+
+      - name: Create or update Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2026.12.25
+          target_commitish: main
+          name: 降雨量交互分析与分布图工具 v2026.12.25
+          body: |
+            ## 降雨量交互分析与分布图工具 v2026.12.25
+
+            单文件离线 HTML 工具：按地名查询历史日 / 月 / 年 / 多年平均降水量，或导入行政区边界与项目范围（KML / KMZ / SHP / GeoJSON / DXF），自动获取 ERA5 / ERA5-Land 格网降水并生成插值分布图，一键导出 300 ppi 高清成图。CSS / JS 全部内联，无外部 CDN 依赖。
+
+            - 在线使用：https://3j692032.github.io/rainfall-analysis-map/
+            - 下载 `rainfall-analysis-map-v2026.12.25.zip`，解压后双击 `降雨量交互分析与分布图工具.html` 即可离线使用（附 README、操作说明书 Word、公众号二维码与 4 张 900 px WebP 示例图；工具默认导出 300 ppi PNG）
+            - 使用说明：仓库 `README.md` 与 `docs/降雨量交互分析与分布图工具操作说明书.docx`
+
+            ### 主要功能
+
+            - **单地历史降雨查询**：地名联想 / 经纬度输入，默认珠海市并可持久化；ERA5-Land（0.1°）、ERA5（0.25°）、NASA POWER（0.5°）三源可选；日 / 月 / 年 / 多年平均四视图与 5 项气候统计指标。
+            - **区域边界导入**：GeoJSON、KML、KMZ、SHP（.shp + .dbf + .prj 自动配对）、DXF；内置天地图 2025 行政区边界（审图号 GS(2024)0650），区县名称按最大主陆地面积重心定位。
+            - **DXF 专项修复**：LWPOLYLINE bulge 凸度圆弧细分、带带号与不带带号高斯 3°/6° 带坐标、X/Y 互换、中央经线下拉手动切换；图层名与属性字段不充当图名或图面注记；离群 POINT/TEXT 不干扰带号判定。
+            - **限流与备用源**：按 Open-Meteo 加权调用预算规划（单次 ≤ 900 次且 ≤ 当日剩余 30%），全局串行间隔 ≥ 300 ms；分钟级 429 按 Retry-After 退避，日额度耗尽立即回退 NASA POWER（MERRA-2，0.5° 数据按 0.1° 采样）并提示重置时间；多年平均直接用 NASA POWER 气候态（2001–2025），不占 Open-Meteo 额度；单地序列与区域格网双级本地缓存 + 500 ms 输入防抖。
+            - **格网优先与图例联动**：优先保留区域内原生格点，周边均匀补点；区内实心点、周边空心点，图例随「格网 / 站点点位」开关联动并标注参与插值点数与区内点数。
+            - **插值与出图整饰**：IDW / 普通克里金 / RBF；指北针右上、线段比例尺左下（数字仅末端带单位且在线段上方）、图例右下、直角图框与框外经纬度标注；预览支持拖动平移、滚轮缩放与双击放大（整饰固定）。
+            - **输出图片设置**：预览下方紧凑横条，默认 300 ppi，150 / 300 / 600 快捷档与图幅宽度（英寸）可调，所见即所得导出 PNG。
+
+            ### 使用说明
+
+            - ERA5 / ERA5-Land 与 NASA POWER 均为再分析格点资料，不等同于气象站实测；业务预警请以气象部门官方发布为准。
+            - Open-Meteo 免费额度按 IP 与加权调用计费；额度耗尽时自动切换 NASA POWER，空间精度由约 9 km 降为约 50 km，状态栏会如实标明。
+            - 插值分布图是离散格点的空间估计，请结合状态栏「区域内 M 点 / 共 N 点」判断可信度。
+            - 行政区边界来自天地图公开数据（审图号 GS(2024)0650），正式报批 / 出版前请自行核对版权与审图要求。
+            - 本工具用于气候统计与工程制图参考，不替代正式气象评估、规范判定及注册工程师复核。
+          files: dist/rainfall-analysis-map-v2026.12.25.zip
+          make_latest: true
+
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Prepare Pages site
+        run: |
+          set -euo pipefail
+          mkdir -p site/assets site/docs site/示例输出
+          cp index.html .nojekyll README.md site/
+          cp assets/wechat-qrcode.png site/assets/
+          cp docs/*.docx site/docs/
+          cp 示例输出/*.webp site/示例输出/
+          ls -la site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
