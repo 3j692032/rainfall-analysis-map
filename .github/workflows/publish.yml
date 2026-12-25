@@ -123,10 +123,6 @@ jobs:
           files: dist/rainfall-analysis-map-v2026.12.25.zip
           make_latest: true
 
-      - uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
       - name: Prepare Pages site
         run: |
           set -euo pipefail
