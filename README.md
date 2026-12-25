@@ -6,6 +6,8 @@
 
 [https://3j692032.github.io/rainfall-analysis-map/](https://3j692032.github.io/rainfall-analysis-map/)
 
+当前版本 **v2026.12.25**｜离线完整包：[下载 rainfall-analysis-map-v2026.12.25.zip](https://github.com/3j692032/rainfall-analysis-map/releases/download/v2026.12.25/rainfall-analysis-map-v2026.12.25.zip)
+
 ## 主要功能
 
 - **单地历史降雨查询**：中文 / 拼音 / 英文名地名联想与 WGS84 经纬度直接输入，默认定位珠海市并可一键保存为默认地区；支持 ERA5-Land（0.1° ≈ 9 km，1950 起）、ERA5（0.25° ≈ 25 km，1940 起）与 NASA POWER / MERRA-2（0.5°，1981 起，备用）；可查看 1991–2025 等任意时段的**日尺度、月尺度、年尺度与多年平均**序列，并提供多年平均年雨量、最多雨年份、最大日降水量、年均雨日（≥ 0.1 mm）、最长连续无雨日等统计指标。
